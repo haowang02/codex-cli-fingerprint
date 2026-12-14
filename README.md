@@ -1,6 +1,6 @@
 # Codex CLI 指纹检测
 
-检测本地 Codex CLI 实际调用的模型。脚本让模型凭第一反应写出约 300 个 1–355 的整数，再与参考库中的 72 个指纹类别比对。脚本只使用 Python 3 标准库。指纹数据和检测算法来自 [lm-detector](https://github.com/Ikaleio/lm-detector/tree/33fb43f26670be0ed7817ab13e5c4c4731ccb76a)。
+检测本地 Codex CLI 实际调用的模型。脚本让模型凭第一反应写出约 300 个 1–355 的整数，再与参考库中的 84 个指纹类别比对。脚本只使用 Python 3 标准库。指纹数据和检测算法来自 [Dubias（原 lm-detector）](https://github.com/Ikaleio/dubias/tree/dbd87fdc57e20a7f4409e54f24009154968ee680)。
 
 <img src="./example.png" alt="用 GPT-6.2 Sol 测试的指纹检测结果" width="760">
 
@@ -33,5 +33,5 @@ wget -qO- https://is.gd/codex_fingerprint | python3 - -m gpt-6.2-sol
 
 ## 致谢
 
-- [lm-detector](https://github.com/Ikaleio/lm-detector) 提供指纹数据和检测算法，见 [MIT 许可](LICENSE.lm-detector)
+- [Dubias](https://github.com/Ikaleio/dubias) 提供指纹数据和检测算法，见 [MIT 许可](LICENSE.lm-detector)
 - [LINUX DO](https://linux.do/) - 新的理想型社区
