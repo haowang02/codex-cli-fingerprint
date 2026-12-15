@@ -413,11 +413,13 @@ def resolve_codex_executable() -> str:
 
 def run_codex(executable: str, prompt: str, model: str, effort: str) -> str:
     command = [
-        executable, "exec", "--json", "--skip-git-repo-check", "-s", "read-only",
+        executable, "exec", "--ephemeral", "--json", "--skip-git-repo-check", "-s", "read-only",
         "--disable", "memories", "-c", f"model_reasoning_effort={effort}", "-c", "notify=[]", "-m", model,
     ]
     process = subprocess.run(
         command, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        # 避免独立的 ai-memory 钩子记录测试会话。
+        env={**os.environ, "AI_MEMORY_CAPTURE_OWNER": "automation"},
     )
     if process.returncode != 0:
         raise RuntimeError(process.stderr.strip() or process.stdout.strip() or "codex exec 执行失败")

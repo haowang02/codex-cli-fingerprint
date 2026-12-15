@@ -1,37 +1,44 @@
 # Codex CLI 指纹检测
 
-检测本地 Codex CLI 实际调用的模型。脚本让模型凭第一反应写出约 300 个 1–355 的整数，再与参考库中的 84 个指纹类别比对。脚本只使用 Python 3 标准库。指纹数据和检测算法来自 [Dubias（原 lm-detector）](https://github.com/Ikaleio/dubias/tree/dbd87fdc57e20a7f4409e54f24009154968ee680)。
+根据 Codex CLI 的回答，判断实际使用的模型是否与你指定的模型一致。
 
-<img src="./example.png" alt="用 GPT-6.2 Sol 测试的指纹检测结果" width="760">
+## 快速开始
 
-## 用法
-
-需要先安装 [Codex CLI](https://github.com/openai/codex)。
+需要 Python 3 和已配置好的 [Codex CLI](https://github.com/openai/codex)。每次检测会发送 3 次请求，不在本地保存测试会话。
 
 ```bash
-python3 codex_fingerprint.py -m gpt-6.2-sol
+curl -fsSL https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
 ```
 
-### 一键运行
+- `-m`（`--model`）必填。将 `gpt-6.3-astra` 换成你要检测的模型名。
+- `-r`（`--reasoning-effort`）可选。推理强度默认为 `low`。
 
-以下任选其一，指纹数据会从本仓库下载：
+<details>
+<summary>使用 wget 或在本地运行</summary>
+
+**使用 wget**
 
 ```bash
-curl -fsSL https://is.gd/codex_fingerprint | python3 - -m gpt-6.2-sol
+wget -qO- https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
 ```
+
+**在仓库目录中运行**
 
 ```bash
-wget -qO- https://is.gd/codex_fingerprint | python3 - -m gpt-6.2-sol
+python3 codex_fingerprint.py -m gpt-6.3-astra
 ```
 
-参数：
+</details>
 
-- `-m, --model`：要测试的 Codex 模型名（必填）
-- `-r, --reasoning-effort`：推理强度，默认 `low`，与参考库中 GPT 样本的采集条件一致
+## 如何看结果
 
-每次运行并行发送 3 个挑战，列出参考库中得分最高的 5 个候选，并用第一名判断是否与测试模型一致。三条回答都有效时才会显示置信度。
+排名第一的是参考库中指纹最接近的模型。**最后一行**会显示它是否与你指定的模型一致。
 
-## 致谢
+<img src="./example.png" alt="gpt-6.3-astra 检测示例，排名第一，置信度为 93.5%" width="760">
 
-- [Dubias](https://github.com/Ikaleio/dubias) 提供指纹数据和检测算法，见 [MIT 许可](LICENSE.lm-detector)
-- [LINUX DO](https://linux.do/) - 新的理想型社区
+只有 3 次回答都有效时，才会显示置信度（`Confidence`）。指纹匹配结果仅供参考。
+
+## 来源与致谢
+
+- [Dubias](https://github.com/Ikaleio/dubias/tree/dbd87fdc57e20a7f4409e54f24009154968ee680) 提供指纹数据和检测算法，见 [MIT 许可](LICENSE.lm-detector)
+- [LINUX DO](https://linux.do/) · 新的理想型社区
