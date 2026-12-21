@@ -4,7 +4,7 @@
 
 ## 快速开始
 
-需要 Python 3 和已配置好的 [Codex CLI](https://github.com/openai/codex)。每次检测会发送 3 次请求，不在本地保存测试会话。
+需要 Python 3 和已配置好的 [Codex CLI](https://github.com/openai/codex)。每次检测并行发送 3 个请求，不在本地保存测试会话。
 
 ```bash
 curl -fsSL https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
@@ -12,6 +12,7 @@ curl -fsSL https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
 
 - `-m`（`--model`）必填。将 `gpt-6.3-astra` 换成你要检测的模型名。
 - `-r`（`--reasoning-effort`）可选。推理强度默认为 `low`。
+- `--retries` 可选。请求失败或回答中的有效数字不足时，默认每题重试 1 次，整轮最多发送 6 个请求。设为 `0` 可关闭重试。
 
 <details>
 <summary>使用 wget 或在本地运行</summary>
@@ -40,5 +41,5 @@ python3 codex_fingerprint.py -m gpt-6.3-astra
 
 ## 来源与致谢
 
-- [Dubias](https://github.com/Ikaleio/dubias/tree/dbd87fdc57e20a7f4409e54f24009154968ee680) 提供指纹数据和检测算法，见 [MIT 许可](LICENSE.lm-detector)
+- [Dubias](https://github.com/Ikaleio/dubias/tree/a948d008d14359abe101cb0945b7f27c524a62ba) 提供指纹数据和检测算法，见 [MIT 许可](LICENSE.lm-detector)
 - [LINUX DO](https://linux.do/) · 新的理想型社区
