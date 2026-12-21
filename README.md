@@ -4,15 +4,21 @@
 
 ## 快速开始
 
-需要 Python 3 和已配置好的 [Codex CLI](https://github.com/openai/codex)。每次检测并行发送 3 个请求，不在本地保存测试会话。
+需要 Python 3.8+ 和已配置好的 [Codex CLI](https://github.com/openai/codex)。将 `gpt-6.3-astra` 换成要检测的模型名。
+
+**macOS / Linux**
 
 ```bash
 curl -fsSL https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
 ```
 
-- `-m`（`--model`）必填。将 `gpt-6.3-astra` 换成你要检测的模型名。
-- `-r`（`--reasoning-effort`）可选。推理强度默认为 `low`。
-- `--retries` 可选。请求失败或回答中的有效数字不足时，默认每题重试 1 次，整轮最多发送 6 个请求。设为 `0` 可关闭重试。
+**Windows（PowerShell 或 CMD）**
+
+```powershell
+cmd /d /c "curl.exe -fsSL https://is.gd/codex_fingerprint | py -3 - -m gpt-6.3-astra"
+```
+
+如果找不到 `py`，将 `py -3` 换成 `python`。
 
 <details>
 <summary>使用 wget 或在本地运行</summary>
@@ -30,6 +36,12 @@ python3 codex_fingerprint.py -m gpt-6.3-astra
 ```
 
 </details>
+
+每次检测并行发送 3 个请求，不在本地保存测试会话。请求失败或有效数字不足时，每题默认重试 1 次，整轮最多 6 个请求。
+
+- `-m`（`--model`）指定模型，必填。
+- `-r`（`--reasoning-effort`）设置推理强度，默认 `low`。
+- `--retries` 设置每题的重试次数，设为 `0` 可关闭重试。
 
 ## 如何看结果
 
