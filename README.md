@@ -9,16 +9,18 @@
 **macOS / Linux**
 
 ```bash
-curl -fsSL https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
+curl -fsSL https://da.gd/codex-fp | python3 - -m gpt-6.3-astra
 ```
 
 **Windows（PowerShell 或 CMD）**
 
 ```powershell
-cmd /d /c "curl.exe -fsSL https://is.gd/codex_fingerprint | py -3 - -m gpt-6.3-astra"
+cmd /d /c "curl.exe -fsSL https://da.gd/codex-fp | py -3 - -m gpt-6.3-astra"
 ```
 
 如果找不到 `py`，将 `py -3` 换成 `python`。
+
+如果短链访问慢或打不开，可将命令中的网址换成 [GitHub 直链](https://raw.githubusercontent.com/haowang02/codex-cli-fingerprint/main/codex_fingerprint.py)。
 
 <details>
 <summary>使用 wget 或在本地运行</summary>
@@ -26,7 +28,7 @@ cmd /d /c "curl.exe -fsSL https://is.gd/codex_fingerprint | py -3 - -m gpt-6.3-a
 **使用 wget**
 
 ```bash
-wget -qO- https://is.gd/codex_fingerprint | python3 - -m gpt-6.3-astra
+wget -qO- https://da.gd/codex-fp | python3 - -m gpt-6.3-astra
 ```
 
 **在仓库目录中运行**
