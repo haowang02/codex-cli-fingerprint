@@ -9,39 +9,35 @@
 **macOS / Linux**
 
 ```bash
-curl -fsSL https://da.gd/codex-fp | python3 - -m gpt-6.3-astra
+# curl
+curl -fsSL https://da.gd/codex-fp-s | sh -s -- -m gpt-6.3-astra
+
+# wget
+wget -qO- https://da.gd/codex-fp-s | sh -s -- -m gpt-6.3-astra
 ```
 
 **Windows（PowerShell 或 CMD）**
 
 ```powershell
-cmd /d /c "curl.exe -fsSL https://da.gd/codex-fp | py -3 - -m gpt-6.3-astra"
+powershell -nop -c "& ([scriptblock]::Create((irm https://da.gd/codex-fp-p))) -m gpt-6.3-astra"
 ```
 
-如果找不到 `py`，将 `py -3` 换成 `python`。
-
-如果短链访问慢或打不开，可将命令中的网址换成 [GitHub 直链](https://raw.githubusercontent.com/haowang02/codex-cli-fingerprint/main/codex_fingerprint.py)。
+以上命令会自动查找 Python。如果短链打不开，可换成 GitHub 直链：[run.sh](https://raw.githubusercontent.com/haowang02/codex-cli-fingerprint/main/run.sh)、[run.ps1](https://raw.githubusercontent.com/haowang02/codex-cli-fingerprint/main/run.ps1)。
 
 <details>
-<summary>使用 wget 或在本地运行</summary>
-
-**使用 wget**
-
-```bash
-wget -qO- https://da.gd/codex-fp | python3 - -m gpt-6.3-astra
-```
-
-**在仓库目录中运行**
+<summary>在仓库目录中运行</summary>
 
 ```bash
 python3 codex_fingerprint.py -m gpt-6.3-astra
 ```
 
+Windows 上将 `python3` 换成 `python` 或 `py -3`。
+
 </details>
 
 - `-m`（`--model`）指定模型，必填。
 - `-r`（`--reasoning-effort`）设置推理强度，默认 `low`。
-- `--retries` 设置重试次数，默认 `1`，设为 `0` 关闭。
+- `--retries` 设置每题失败后的重试次数，默认 `1`，设为 `0` 关闭。
 
 ## 如何看结果
 
