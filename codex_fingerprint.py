@@ -11,7 +11,6 @@ import os
 import re
 import secrets
 import shutil
-import struct
 import subprocess
 import sys
 import time
@@ -35,13 +34,13 @@ except ImportError:  # Python < 3.12
 
 DATA_FILES = ("bundle.json", "shared_detector.bin", "templates.json")
 REMOTE_DATA = "https://raw.githubusercontent.com/haowang02/codex-cli-fingerprint/main/data/"
-DETECTOR_SCHEMA = "shared-detector-v2"
 SAMPLE_COUNT = 3
-MIN_NUMBERS = 80
 MAX_VALUE = 355
 PSEUDOCOUNT = 0.5
 DISTRIBUTION_WEIGHTS = (0.75, 0.25)
 MODEL_ALIASES = {"gpt-6.1-sol": "gpt-6-astra"}
+# cmd 的常用字体缺少 ✓ 和 ✗。
+TICK, CROSS = ("√", "×") if os.name == "nt" else ("✓", "✗")
 
 Vector = List[float]
 Matrix = List[Vector]
@@ -59,32 +58,33 @@ class Candidate(NamedTuple):
     probability: float | None
 
 
+def download(url: str) -> bytes:
+    # 优先用 curl：urllib 不支持 SOCKS 代理，python.org 版 Python 还可能缺少 CA 证书。
+    curl = shutil.which("curl")
+    if curl:
+        process = subprocess.run([curl, "-fsSL", "--connect-timeout", "20", url], stdout=subprocess.PIPE)
+        if process.returncode == 0:
+            return process.stdout
+    with urllib.request.urlopen(url, timeout=120) as response:
+        return response.read()
+
+
 def read_data() -> dict[str, bytes]:
-    local = Path(__file__).resolve().parent / "data"
+    # 从标准输入运行时 __file__ 是 "<stdin>"，Windows 上的 Python 3.8/3.9 对它调用 resolve() 会报错。
+    local = Path(__file__).parent / "data"
     if all((local / name).is_file() for name in DATA_FILES):
         return {name: (local / name).read_bytes() for name in DATA_FILES}
 
     print("正在从 GitHub 下载指纹数据...", flush=True)
-    data = {}
-    for name in DATA_FILES:
-        with urllib.request.urlopen(REMOTE_DATA + name, timeout=120) as response:
-            data[name] = response.read()
-    return data
+    return {name: download(REMOTE_DATA + name) for name in DATA_FILES}
 
 
 def decode_detector(data: bytes) -> dict:
     """读取长度前缀的 JSON 头和按字节平面存放的 float32 参数。"""
-    if len(data) < 4:
-        raise ValueError("检测器数据不完整")
-    (header_length,) = struct.unpack_from("<I", data)
-    header_end = 4 + header_length
+    header_end = 4 + int.from_bytes(data[:4], "little")
     start = (header_end + 3) // 4 * 4
-    size = len(data) - start
-    if size < 0 or size % 4:
-        raise ValueError("检测器数据不完整")
-
-    count = size // 4
-    raw = bytearray(size)
+    count = (len(data) - start) // 4
+    raw = bytearray(4 * count)
     for plane in range(4):
         raw[plane::4] = data[start + plane * count:start + (plane + 1) * count]
     floats = array("f", raw)
@@ -109,20 +109,9 @@ def load_reference() -> tuple[list[dict], dict, list[dict]]:
         raise ValueError("检测器文件的 SHA-256 与参考库清单不匹配")
 
     detector = decode_detector(binary)
-    models = bundle["models"]
-    if (
-        bundle["schema"] != "lmfpd-data-v1"
-        or bundle["detector_schema"] != DETECTOR_SCHEMA
-        or detector["schema"] != DETECTOR_SCHEMA
-        or detector.get("rerank_version") != 2
-        or len(detector.get("rerank", [])) != len(models)
-        or bundle["built_at"] != detector["bank_built_at"]
-        or [model["id"] for model in models] != detector["model_ids"]
-        or [model["response_count"] for model in models] != list(detector["response_counts"])
-    ):
-        raise ValueError("参考库清单与检测器版本不一致")
-
-    return models, detector, json.loads(data["templates.json"])["languages"]
+    if detector["schema"] != "shared-detector-v2" or detector.get("rerank_version") != 2:
+        raise ValueError("参考库与脚本版本不一致")
+    return bundle["models"], detector, json.loads(data["templates.json"])["languages"]
 
 
 def generate_challenges(templates: list[dict]) -> list[Challenge]:
@@ -130,8 +119,7 @@ def generate_challenges(templates: list[dict]) -> list[Challenge]:
     counts = secrets.SystemRandom().sample(range(292, 333), SAMPLE_COUNT)
     for count in counts:
         language = secrets.choice(templates)
-        action = secrets.choice(language["actions"])
-        request = language["request"].replace("{action}", action).replace("{count}", str(count))
+        request = language["request"].format(action=secrets.choice(language["actions"]), count=count)
         prompt = language["space"].join([
             secrets.choice(language["openings"]),
             request,
@@ -298,10 +286,7 @@ def sequence_features(numbers: list[int]) -> Vector:
 
     buckets = [(value - 1) * 16 // MAX_VALUE for value in numbers]
     for width in (4, 8, 16):
-        features.append(mean([
-            len(set(buckets[start:start + width])) / width
-            for start in range(len(buckets) - width + 1)
-        ]))
+        features.append(mean([len(set(row)) / width for row in windows(buckets, width)]))
     return features
 
 
@@ -616,7 +601,8 @@ def segment_features(numbers: list[int]) -> Vector:
         sum(v % 10 == 0 for v in numbers) / n, sum(v % 10 == 5 for v in numbers) / n,
         (n - len(set(numbers))) / n, mean(jumps), std(jumps),
         sum(v <= 20 for v in jumps) / (n - 1), sum(v >= 200 for v in jumps) / (n - 1),
-        sum(v >= 280 for v in jumps) / (n - 1), mean(changes), dot(changes[:-1], changes[1:]) / (n - 3),
+        sum(v >= 280 for v in jumps) / (n - 1), mean(changes),
+        dot(changes[:-1], changes[1:]) / max(n - 3, 1),  # 只有三个数的分段没有连续转折
         sum(v % 10 == 0 for v in jumps) / (n - 1), sum(v % 2 == 0 for v in jumps) / (n - 1),
     ]
 
@@ -795,20 +781,10 @@ def reference_groups(words: Sequence[float]) -> Iterator[Group]:
     for _ in range(int(words[0])):
         replies = []
         for _ in range(SAMPLE_COUNT):
-            if offset >= len(words):
-                raise ValueError("重排参考数据不完整")
-            length = int(words[offset])
-            end = offset + 1 + length
-            if length < MIN_NUMBERS or end > len(words):
-                raise ValueError("重排参考回答长度无效")
-            numbers = list(map(int, words[offset + 1:end]))
-            if min(numbers) < 1 or max(numbers) > MAX_VALUE:
-                raise ValueError("重排参考回答超出取值范围")
-            replies.append(Reply(numbers))
+            end = offset + 1 + int(words[offset])
+            replies.append(Reply(list(map(int, words[offset + 1:end]))))
             offset = end
         yield group_features(replies)
-    if offset != len(words):
-        raise ValueError("重排参考组长度不匹配")
 
 
 def pool_blocks(blocks: Sequence[Matrix], mass: Vector) -> Matrix:
@@ -871,9 +847,6 @@ def rerank(scores: Vector, replies: list[Reply], references: list[Vector]) -> No
     top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[:4]
     counts = [int(references[i][0]) for i in top]
     n = sum(counts)
-    if min(counts) < 1 or n > 1024:
-        raise ValueError("重排参考组数量无效")
-
     groups = [group for i in top for group in reference_groups(references[i])]
     groups.append(group_features(replies))
     sizes = [count for count in counts for _ in range(count)]
@@ -899,25 +872,7 @@ def rerank(scores: Vector, replies: list[Reply], references: list[Vector]) -> No
         start += count
 
 
-def calibrated_probabilities(scores: Vector, detector: dict) -> Vector | None:
-    calibration = detector.get("calibration")
-    if not isinstance(calibration, dict):
-        return None
-    binding = calibration.get("binding")
-    tau = calibration.get("transition_tau")
-    if (
-        calibration.get("schema") != "shared-confidence-v2"
-        or calibration.get("method") != "ranking-temperature"
-        or not isinstance(binding, dict)
-        or not isinstance(tau, (int, float))
-        or isinstance(tau, bool)
-        or not 0.001 <= tau <= 1000
-        or binding.get("base_sha256") != detector["base_sha256"]
-        or binding.get("reference_sha256") != detector["source_reference_sha256"]
-        or binding.get("model_ids") != detector["model_ids"]
-    ):
-        return None
-
+def calibrated_probabilities(scores: Vector, tau: float) -> Vector:
     maximum = max(scores)
     weights = [math.exp(tau * (score - maximum)) for score in scores]
     total = sum(weights)
@@ -927,15 +882,13 @@ def calibrated_probabilities(scores: Vector, detector: dict) -> Vector | None:
 def score_replies(replies: list[list[int]], models: list[dict], detector: dict) -> list[Candidate]:
     features = [Reply(numbers) for numbers in replies]
     scores = initial_ranking(features, detector["ranker"])
-    complete = len(replies) == SAMPLE_COUNT
-    if complete:
+    probabilities = [None] * len(scores)
+    if len(replies) == SAMPLE_COUNT:
         rerank(scores, features, detector["rerank"])
-    if len(scores) != len(models) or not all(map(math.isfinite, scores)):
-        raise ValueError("排名计算产生无效数值")
-    probabilities = calibrated_probabilities(scores, detector) if complete else None
+        probabilities = calibrated_probabilities(scores, detector["calibration"]["transition_tau"])
     candidates = [
         Candidate(model["id"], model["display_name"], score, probability)
-        for model, score, probability in zip(models, scores, probabilities or [None] * len(scores))
+        for model, score, probability in zip(models, scores, probabilities)
     ]
     return sorted(candidates, key=lambda candidate: -candidate.score)
 
@@ -955,24 +908,21 @@ def run_codex(executable: str, prompt: str, model: str, effort: str) -> str:
         "--disable", "memories", "-c", f"model_reasoning_effort={effort}", "-c", "notify=[]", "-m", model,
     ]
     process = subprocess.run(
-        command, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        command, input=prompt.encode(), capture_output=True,
         # 避免独立的 ai-memory 钩子记录测试会话。
         env={**os.environ, "AI_MEMORY_CAPTURE_OWNER": "automation"},
     )
     if process.returncode != 0:
-        raise RuntimeError(process.stderr.strip() or process.stdout.strip() or "codex exec 执行失败")
+        raise RuntimeError((process.stderr.strip() or process.stdout.strip()).decode(errors="replace"))
     answer = ""
+    # 按字节分行，避免 str.splitlines() 在 JSON 字符串内的 U+2028 等字符处断行。
     for line in process.stdout.splitlines():
-        if line.startswith("{"):
+        if line.startswith(b"{"):
             event = json.loads(line)
             item = event.get("item") or {}
             if event.get("type") == "item.completed" and item.get("type") == "agent_message":
                 answer = item.get("text", "")
     return answer
-
-
-def minimum_numbers(expected: int) -> int:
-    return max(MIN_NUMBERS, math.ceil(expected * 0.55))
 
 
 class Sample(NamedTuple):
@@ -983,7 +933,7 @@ class Sample(NamedTuple):
 
 
 def sample_challenge(executable: str, challenge: Challenge, model: str, effort: str, retries: int) -> Sample:
-    minimum = minimum_numbers(challenge.expected_count)
+    minimum = math.ceil(challenge.expected_count * 0.55)
     started = time.monotonic()
     for attempt in range(retries + 1):
         if attempt:
@@ -1018,10 +968,10 @@ def collect_replies(
             sample = future.result()
             if sample.error:
                 errors[index] = sample.error
-                status = "✗"
+                status = CROSS
             else:
                 replies[index] = sample.numbers[:want]
-                status = "✓"
+                status = TICK
             if sample.retries:
                 status += f"（重试 {sample.retries} 次）"
             print(row(index, want, len(sample.numbers), f"{sample.seconds:.1f}", status), flush=True)
@@ -1029,6 +979,21 @@ def collect_replies(
     for index, message in sorted(errors.items()):
         print(f"#{index}: {message}")
     return [replies[index] for index in sorted(replies)]
+
+
+def supports_color() -> bool:
+    if not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
+        return False
+    if os.name != "nt":
+        return True
+    # cmd 默认不解析 ANSI 颜色，需要先开启；旧版 Windows 不支持，开启会失败。
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    console = kernel32.GetStdHandle(-11)
+    mode = ctypes.c_ulong()
+    kernel32.GetConsoleMode(console, ctypes.byref(mode))
+    return bool(kernel32.SetConsoleMode(console, mode.value | 4))
 
 
 def print_ranking(candidates: list[Candidate], model: str) -> None:
@@ -1040,15 +1005,17 @@ def print_ranking(candidates: list[Candidate], model: str) -> None:
         confidence = f"{probability:.1%}" if probability is not None else "-"
         print(f"{place}  {candidate.display_name:<{width}}  {candidate.score:>7.3f}  {confidence:>10}")
 
-    print()
     if MODEL_ALIASES.get(model, model) == candidates[0].model_id:
-        print("\033[32m✓ 与测试模型一致\033[0m")
+        color, verdict = 32, f"{TICK} 与测试模型一致"
     else:
-        print("\033[31m✗ 与测试模型不一致\033[0m")
+        color, verdict = 31, f"{CROSS} 与测试模型不一致"
+    print()
+    print(f"\033[{color}m{verdict}\033[0m" if supports_color() else verdict)
 
 
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("-m", "--model", required=True, help="要测试的 Codex 模型名")
     parser.add_argument(
@@ -1064,13 +1031,12 @@ def main() -> None:
         models, detector, templates = load_reference()
         challenges = generate_challenges(templates)
         replies = collect_replies(executable, challenges, args.model, args.reasoning_effort, args.retries)
-        print()
+        print(flush=True)
         if not replies:
-            print("测试失败：没有有效回答")
-        elif not model_like(replies):
-            print("测试失败：不像语言模型的回答，近邻数字的变化与参考库不符")
-        else:
-            print_ranking(score_replies(replies, models, detector), args.model)
+            raise RuntimeError("没有有效回答")
+        if not model_like(replies):
+            raise RuntimeError("不像语言模型的回答，近邻数字的变化与参考库不符")
+        print_ranking(score_replies(replies, models, detector), args.model)
     except (OSError, RuntimeError, ValueError) as exc:
         parser.exit(1, f"测试失败：{exc}\n")
 
